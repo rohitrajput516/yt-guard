@@ -554,6 +554,13 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
       setState(() => _permissionsExpanded = true);
       return;
     }
+    final ok = await _verifySlotPassword(
+      'master',
+      'Start Study Mode',
+      subtitle: 'Enter your Master Password to turn ON Study Mode shields.',
+    );
+    if (!ok) return;
+
     for (final key in _studyPresetKeys) {
       _cfg![key] = true;
     }
@@ -641,25 +648,25 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
 
   Future<void> _toggleFeature(_FeatureMeta f, bool newValue) async {
     if (_cfg == null) return;
+    final ok = await _verifySlotPassword(
+      f.slotKey,
+      newValue ? 'Turn ON ${f.title}' : 'Turn OFF ${f.title}',
+      subtitle: newValue
+          ? 'Password is required to enable this shield.'
+          : 'Password is required to disable an active shield.',
+    );
+    if (!ok) return;
+
+    _cfg![f.key] = newValue;
+    await _save();
     if (newValue) {
-      _cfg![f.key] = true;
-      await _save();
       _showSnack('${f.shortName} shield ON');
     } else {
-      final ok = await _verifySlotPassword(
-        f.slotKey,
-        'Turn OFF ${f.title}',
-        subtitle: 'Password is required to disable an active shield.',
+      _showSnack(
+        _activeFeatures.isEmpty
+            ? '${f.shortName} OFF • Zero battery mode active'
+            : '${f.shortName} shield OFF',
       );
-      if (ok) {
-        _cfg![f.key] = false;
-        await _save();
-        _showSnack(
-          _activeFeatures.isEmpty
-              ? '${f.shortName} OFF • Zero battery mode active'
-              : '${f.shortName} shield OFF',
-        );
-      }
     }
   }
 
@@ -825,7 +832,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
               Text(
                 studyActive
                     ? 'Background monitor & status bar notification are active. Stops automatically when you turn shields OFF.'
-                    : 'Tap below to enable ${presetNames.join(", ")} in one tap. Background engine stays completely asleep when OFF.',
+                    : 'Verify your Master Password to enable ${presetNames.join(", ")}. Background engine stays completely asleep when OFF.',
                 style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 13, height: 1.35),
               ),
               const SizedBox(height: 12),
@@ -873,9 +880,9 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
-                  icon: Icon(studyActive ? Icons.lock_open_rounded : Icons.play_arrow_rounded),
+                  icon: Icon(studyActive ? Icons.lock_open_rounded : Icons.lock_rounded),
                   label: Text(
-                    studyActive ? 'Stop Study Mode (Password)' : 'Start Study Mode (No Password)',
+                    studyActive ? 'Stop Study Mode (Password)' : 'Start Study Mode (Password)',
                     style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                   ),
                   onPressed: studyActive ? _stopStudyMode : _startStudyMode,
@@ -893,7 +900,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
         ),
         const SizedBox(height: 3),
         Text(
-          'Turn ON anytime with 1 tap • Password required to turn OFF',
+          'Password required to turn ON or OFF any shield',
           style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor),
         ),
         const SizedBox(height: 10),
@@ -998,7 +1005,14 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                           _showSnack('Uninstall Lock disabled.');
                         }
                       } else {
-                        await GuardBridge.requestDeviceAdmin();
+                        final ok = await _verifySlotPassword(
+                          'tamper',
+                          'Enable Uninstall Lock',
+                          subtitle: 'Enter your Tamper Password to enable Device Admin.',
+                        );
+                        if (ok) {
+                          await GuardBridge.requestDeviceAdmin();
+                        }
                       }
                     },
                   ),
@@ -1694,7 +1708,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
           style: TextStyle(fontSize: 11, color: Theme.of(context).hintColor),
         ),
         const SizedBox(height: 10),
-        _passwordTile('Master Password (Stop Study Mode)', 'master'),
+        _passwordTile('Master Password (Study Mode ON/OFF)', 'master'),
         _passwordTile('Shorts Blocker Password', 'shorts'),
         _passwordTile('Keyword Filter Password', 'ytAdmin'),
         _passwordTile('Tamper Shield & Uninstall Password', 'tamper'),
